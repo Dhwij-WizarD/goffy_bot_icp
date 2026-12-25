@@ -1,0 +1,314 @@
+<?xml version="1.0"?>
+<robot xmlns:xacro="http://www.ros.org/wiki/xacro" name="goffy_bot">
+
+  <!-- ======================================================================= -->
+  <!-- Properties (huge dimensions for a 3m x 3m footprint) -->
+  <!-- ======================================================================= -->
+  <xacro:property name="chassis_length" value="1.0" />
+  <xacro:property name="chassis_width" value="0.75" />
+  <xacro:property name="chassis_height" value="0.25" />
+  <xacro:property name="wheel_radius" value="0.15" />
+  <xacro:property name="wheel_length" value="0.1" />
+  <xacro:property name="castor_radius" value="0.075" />
+
+  <!-- Sensor properties -->
+  <xacro:property name="camera_link" value="0.1" /> <!-- Size of camera box -->
+  <xacro:property name="lidar_link" value="0.3" />  <!-- Radius of lidar cylinder -->
+  <xacro:property name="imu_link" value="0.01"/>
+
+  <!-- ======================================================================= -->
+  <!-- Inertial Macros -->
+  <!-- ======================================================================= -->
+  <xacro:macro name="box_inertia" params="m l w h">
+    <inertial>
+      <mass value="${m}"/>
+      <inertia ixx="${m*(w*w+h*h)/12}" ixy="0" ixz="0" iyy="${m*(l*l+h*h)/12}" iyz="0" izz="${m*(w*w+l*l)/12}"/>
+    </inertial>
+  </xacro:macro>
+
+  <xacro:macro name="cylinder_inertia" params="m r h">
+    <inertial>
+      <mass value="${m}"/>
+      <inertia ixx="${m*(3*r*r+h*h)/12}" ixy="0" ixz="0" iyy="${m*(3*r*r+h*h)/12}" iyz="0" izz="${m*r*r/2}"/>
+    </inertial>
+  </xacro:macro>
+
+  <xacro:macro name="sphere_inertia" params="m r">
+    <inertial>
+      <mass value="${m}"/>
+      <inertia ixx="${2*m*r*r/5}" ixy="0" ixz="0" iyy="${2*m*r*r/5}" iyz="0" izz="${2*m*r*r/5}"/>
+    </inertial>
+  </xacro:macro>
+
+  <!-- ======================================================================= -->
+  <!-- Links and Joints -->
+  <!-- ======================================================================= -->
+
+  <!-- base_link (at ground, in the center of the drive wheels' axle) -->
+  <link name="base_link"/>
+
+  <!-- Chassis (Body) -->
+  <joint name="chassis_joint" type="fixed">
+    <parent link="base_link"/>
+    <child link="chassis"/>
+    <!-- Raise chassis so base_link is at 0.0 ground, and account for wheel radius -->
+    <origin xyz="${-chassis_length/2 + wheel_radius} 0 ${wheel_radius}" rpy="0 0 0"/>
+  </joint>
+
+  <link name="chassis">
+    <visual>
+      <origin xyz="${chassis_length/2} 0 ${chassis_height/2}" rpy="0 0 0"/>
+      <geometry>
+        <box size="${chassis_length} ${chassis_width} ${chassis_height}"/>
+      </geometry>
+      <material name="grey">
+        <color rgba="0.5 0.5 0.5 1.0"/>
+      </material>
+    </visual>
+    <collision>
+      <origin xyz="${chassis_length/2} 0 ${chassis_height/2}" rpy="0 0 0"/>
+      <geometry>
+        <box size="${chassis_length} ${chassis_width} ${chassis_height}"/>
+      </geometry>
+    </collision>
+    <xacro:box_inertia m="10.0" l="${chassis_length}" w="${chassis_width}" h="${chassis_height}"/>
+  </link>
+
+
+  <!-- Drive Wheels -->
+  <xacro:macro name="wheel" params="prefix side">
+    <joint name="${prefix}_wheel_joint" type="continuous">
+      <parent link="base_link"/>
+      <child link="${prefix}_wheel"/>
+      <origin xyz="-0.3 ${side * (chassis_width/2 + wheel_length/2)} ${wheel_radius}" rpy="-${pi/2} 0 0"/>
+      <axis xyz="0 0 1"/>
+    </joint>
+
+    <link name="${prefix}_wheel">
+      <visual>
+        <geometry>
+          <cylinder radius="${wheel_radius}" length="${wheel_length}"/>
+        </geometry>
+        <material name="black">
+          <color rgba="0.1 0.1 0.1 1.0"/>
+        </material>
+      </visual>
+      <collision>
+        <geometry>
+          <cylinder radius="${wheel_radius}" length="${wheel_length}"/>
+        </geometry>
+      </collision>
+      <xacro:cylinder_inertia m="5.0" r="${wheel_radius}" h="${wheel_length}"/>
+    </link>
+  </xacro:macro>
+
+  <xacro:wheel prefix="left" side="1"/>
+  <xacro:wheel prefix="right" side="-1"/>
+
+
+  <!-- Castor Wheel (Front Center) -->
+  <joint name="castor_joint" type="fixed">
+    <parent link="chassis"/>
+    <child link="castor_wheel"/>
+    <origin xyz="${chassis_length - castor_radius*2} 0 -${castor_radius}" rpy="0 0 0"/>
+  </joint>
+
+  <link name="castor_wheel">
+    <visual>
+      <geometry>
+        <sphere radius="${castor_radius}"/>
+      </geometry>
+      <material name="black"/>
+    </visual>
+    <collision>
+      <geometry>
+        <sphere radius="${castor_radius}"/>
+      </geometry>
+    </collision>
+    <xacro:sphere_inertia m="5.0" r="${castor_radius}"/>
+  </link>
+
+
+  <!-- ======================================================================= -->
+  <!-- Sensors -->
+  <!-- ======================================================================= -->
+
+  <!-- Camera -->
+  <joint name="camera_joint" type="fixed">
+    <parent link="chassis"/>
+    <child link="camera_link"/>
+    <origin xyz="${chassis_length + camera_link/2} 0 ${chassis_height - camera_link/2}" rpy="0 0 0"/>
+  </joint>
+
+  <link name="camera_link">
+    <visual>
+      <geometry>
+        <box size="${camera_link} ${camera_link} ${camera_link-0.05}"/>
+      </geometry>
+      <material name="red">
+        <color rgba="1.0 0.0 0.0 1.0"/>
+      </material>
+    </visual>
+    <xacro:box_inertia m="0.1" l="${camera_link}" w="${camera_link}" h="${camera_link}"/>
+  </link>
+
+  <!-- Lidar -->
+  <joint name="laser_joint" type="fixed">
+    <parent link="chassis"/>
+    <child link="laser_frame"/>
+    <origin xyz="${chassis_length/2} 0 ${chassis_height}" rpy="0 0 0"/>
+  </joint>
+
+  <link name="laser_frame">
+    <visual>
+      <geometry>
+        <cylinder radius="${lidar_link}" length="0.1"/>
+      </geometry>
+      <material name="dark_blue">
+        <color rgba="0.0 0.0 0.5 1.0"/>
+      </material>
+    </visual>
+    <xacro:cylinder_inertia m="1.0" r="${lidar_link}" h="0.1"/>
+  </link>
+
+  <!-- IMU -->
+  <joint name="imu_joint" type="fixed">
+    <parent link="chassis"/>
+    <child link="imu_link"/>
+    <origin xyz="${chassis_length/2} 0 ${chassis_height/2}" rpy="0 0 0"/>
+  </joint>
+
+  <link name="imu_link">
+    <visual>
+      <geometry>
+        <box size="${imu_link} ${imu_link} ${imu_link}"/>
+      </geometry>
+      <material name="green">
+        <color rgba="0.0 1.0 0.0 1.0"/>
+      </material>
+    </visual>
+    <xacro:box_inertia m="0.05" l="${imu_link}" w="${imu_link}" h="${imu_link}"/>
+  </link>
+
+
+ 
+  <!-- ================================================================ -->
+  <!-- ROS 2 CONTROL: DIFFERENTIAL DRIVE -->
+  <!-- ================================================================ -->
+
+  <ros2_control name="GazeboSimSystem" type="system">
+    <hardware>
+      <plugin>gz_ros2_control/GazeboSimSystem</plugin>
+    </hardware>
+
+    <joint name="left_wheel_joint">
+      <command_interface name="velocity"/>
+      <state_interface name="position"/>
+      <state_interface name="velocity"/>
+    </joint>
+
+    <joint name="right_wheel_joint">
+      <command_interface name="velocity"/>
+      <state_interface name="position"/>
+      <state_interface name="velocity"/>
+    </joint>
+  </ros2_control>
+
+  <!-- Load Gazebo Sim ROS 2 Control plugin -->
+  <gazebo>
+    <plugin
+      filename="gz_ros2_control-system"
+      name="gz_ros2_control::GazeboSimROS2ControlPlugin">
+
+      <parameters>$(find goffy_bot_icp)/config/controllers.yaml</parameters>
+    </plugin>
+  </gazebo>
+
+
+  <!-- ================================================================ -->
+  <!-- RGB CAMERA -->
+  <!-- ================================================================ -->
+
+  <gazebo reference="camera_link">
+    <sensor name="camera_sensor" type="camera">
+      <pose>0 0 0 0 0 0</pose>
+      <always_on>true</always_on>
+      <update_rate>30</update_rate>
+      <visualize>true</visualize>
+
+      <topic>/camera/image</topic>
+
+      <camera>
+        <horizontal_fov>1.3962634</horizontal_fov>
+
+        <image>
+          <width>800</width>
+          <height>800</height>
+          <format>R8G8B8</format>
+        </image>
+
+        <clip>
+          <near>0.02</near>
+          <far>30.0</far>
+        </clip>
+      </camera>
+    </sensor>
+  </gazebo>
+
+
+  <!-- ================================================================ -->
+  <!-- 2D GPU LIDAR -->
+  <!-- ================================================================ -->
+
+  <gazebo reference="laser_frame">
+    <sensor name="lidar_sensor" type="gpu_lidar">
+      <pose>0 0 0 0 0 0</pose>
+      <always_on>true</always_on>
+      <update_rate>20</update_rate>
+      <visualize>true</visualize>
+
+      <topic>/scan</topic>
+      <gz_frame_id>laser_frame</gz_frame_id>
+
+      <lidar>
+        <scan>
+          <horizontal>
+            <samples>720</samples>
+            <resolution>1</resolution>
+            <min_angle>-3.14159265</min_angle>
+            <max_angle>3.14159265</max_angle>
+          </horizontal>
+        </scan>
+
+        <range>
+          <min>0.10</min>
+          <max>30.0</max>
+          <resolution>0.01</resolution>
+        </range>
+      </lidar>
+    </sensor>
+  </gazebo>
+
+  <gazebo reference="imu_link">
+    <sensor name="imu_sensor" type="imu">
+      <always_on>true</always_on>
+      <update_rate>100</update_rate>
+      <visualize>true</visualize>
+      <topic>/imu</topic>
+      <gz_frame_id>imu_link</gz_frame_id>
+      <imu>
+        <angular_velocity>
+          <x><noise type="gaussian"><mean>0.0</mean><stddev>0.0002</stddev></noise></x>
+          <y><noise type="gaussian"><mean>0.0</mean><stddev>0.0002</stddev></noise></y>
+          <z><noise type="gaussian"><mean>0.0</mean><stddev>0.0002</stddev></noise></z>
+        </angular_velocity>
+        <linear_acceleration>
+          <x><noise type="gaussian"><mean>0.0</mean><stddev>0.017</stddev></noise></x>
+          <y><noise type="gaussian"><mean>0.0</mean><stddev>0.017</stddev></noise></y>
+          <z><noise type="gaussian"><mean>0.0</mean><stddev>0.017</stddev></noise></z>
+        </linear_acceleration>
+      </imu>
+    </sensor>
+  </gazebo>
+
+</robot>
