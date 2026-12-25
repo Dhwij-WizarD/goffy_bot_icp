@@ -51,7 +51,6 @@ Standalone ROS 2 (Jazzy) & Gazebo Harmonic package for **LiDAR-only 2D Scan-to-M
 ## Build & Run
 
 ```bash
-cd /home/wizard/workspaces/slam_nav_ws
 source /opt/ros/jazzy/setup.bash
 colcon build --packages-select goffy_bot_icp
 source install/setup.bash
